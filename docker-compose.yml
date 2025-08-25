@@ -1,0 +1,90 @@
+services:
+  # Service สำหรับเว็บเซิร์ฟเวอร์ (Nginx)
+  nginx:
+    image: nginx:stable-alpine
+    container_name: laravel-nginx
+    ports:
+      - "8000:80"
+    volumes:
+      - .:/var/www/html
+      - ./docker/nginx/conf.d/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - php
+
+  # Service สำหรับ PHP (FPM)
+  php:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: laravel-php
+    volumes:
+      - .:/var/www/html
+    environment:
+      - APP_NAME=${APP_NAME}
+      - APP_ENV=${APP_ENV}
+      - APP_KEY=${APP_KEY}
+      # กำหนดตัวแปรสำหรับ Database
+      - DB_CONNECTION=${DB_CONNECTION}
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_DATABASE=${DB_DATABASE}
+      - DB_USERNAME=${DB_USERNAME}
+      - DB_PASSWORD=${DB_PASSWORD}
+
+  # Service สำหรับ Database (MySQL/MariaDB)
+  db:
+    image: mariadb:10.5
+    container_name: laravel-db
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=${DB_PASSWORD}
+      - MYSQL_DATABASE=${DB_DATABASE}
+      - MYSQL_USER=${DB_USERNAME}
+      - MYSQL_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+
+  # Service สำหรับ Composer (เอาไว้รันคำสั่งต่างๆ)
+  composer:
+    image: composer:2
+    container_name: laravel-composer
+    volumes:
+      - .:/var/www/html
+    working_dir: /var/www/html
+    command: ["install"] # ตัวอย่างคำสั่งที่รันเมื่อ container ถูกสร้าง
+    depends_on:
+      - php
+
+  # Service สำหรับ migrate database อัตโนมัติ
+  migrate:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: laravel-migrate
+    volumes:
+      - .:/var/www/html
+    working_dir: /var/www/html
+    command: ["php", "artisan", "migrate", "--force"]
+    depends_on:
+      - db
+      - php
+
+  # Service สำหรับ phpMyAdmin
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    platform: linux/amd64
+    container_name: laravel-phpmyadmin
+    environment:
+      - PMA_HOST=db
+      - PMA_PORT=3306
+      - PMA_USER=${DB_USERNAME}
+      - PMA_PASSWORD=${DB_PASSWORD}
+    ports:
+      - "8080:80"
+    depends_on:
+      - db
+
+# กำหนด Volume เพื่อให้ข้อมูลใน Database ไม่หายไปเมื่อ container ถูกลบ
+volumes:
+  dbdata:
